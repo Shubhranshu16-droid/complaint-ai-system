@@ -17,7 +17,7 @@ def hash_password(password: str, salt: str | None = None) -> str:
     """Hash a password using PBKDF2-HMAC-SHA256."""
     salt = salt or secrets.token_hex(16)
     dk = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("utf-8"), 100_000)
-    return f"{salt}$${dk.hex()}"
+    return f"{salt}${dk.hex()}"
 
 
 def verify_password(plain_password: str, stored_hash: str) -> bool:
