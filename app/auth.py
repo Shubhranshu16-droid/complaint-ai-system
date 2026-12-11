@@ -17,7 +17,7 @@ def hash_password(password: str, salt: str | None = None) -> str:
     """Hash a password using PBKDF2-HMAC-SHA256."""
     salt = salt or secrets.token_hex(16)
     dk = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("utf-8"), 100_000)
-    return f"{salt}${dk.hex()}"
+    return f"{salt}$${dk.hex()}"
 
 
 def verify_password(plain_password: str, stored_hash: str) -> bool:
@@ -30,11 +30,14 @@ def verify_password(plain_password: str, stored_hash: str) -> bool:
     return hmac.compare_digest(candidate_hash, stored_hash)
 
 
-ADMIN_PASSWORD_HASH = hash_password(settings.ADMIN_PASSWORD)
+# No built-in or publicly documented administrator password is accepted.
+ADMIN_PASSWORD_HASH = hash_password(settings.ADMIN_PASSWORD) if settings.ADMIN_PASSWORD else None
 
 
 def authenticate_admin(username: str, password: str) -> bool:
-    """Validate admin credentials."""
+    """Validate explicitly configured admin credentials; fail closed if absent."""
+    if not settings.ADMIN_USERNAME or ADMIN_PASSWORD_HASH is None:
+        return False
     user_match = hmac.compare_digest(username, settings.ADMIN_USERNAME)
     pass_match = verify_password(password, ADMIN_PASSWORD_HASH)
     return user_match and pass_match
