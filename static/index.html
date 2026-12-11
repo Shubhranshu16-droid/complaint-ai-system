@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hybrid Complaint AI & Triage Dashboard</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen">
+  <header class="bg-slate-900 text-white shadow">
+    <div class="max-w-6xl mx-auto px-4 py-4 flex flex-wrap items-center justify-between gap-4">
+      <div>
+        <h1 class="text-xl font-bold tracking-tight">ComplaintAI Triage System</h1>
+        <p class="text-xs text-slate-300">Hybrid Rule/LLM Engine • TF-IDF Duplicate Detection • JWT Admin</p>
+      </div>
+      <nav class="flex gap-2">
+        <button id="tab-submit" onclick="switchTab('submit')" class="px-4 py-2 rounded-lg text-sm font-medium bg-indigo-600 text-white">
+          Submit Complaint
+        </button>
+        <button id="tab-admin" onclick="switchTab('admin')" class="px-4 py-2 rounded-lg text-sm font-medium bg-slate-800 text-slate-200 hover:bg-slate-700">
+          Admin Dashboard
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="max-w-6xl mx-auto px-4 py-8">
+    <section id="view-submit" class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div class="lg:col-span-2 bg-white p-6 rounded-xl shadow-sm border border-slate-200">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <h2 class="text-lg font-semibold">New Complaint Intake</h2>
+          <div class="flex flex-wrap gap-1.5 text-xs">
+            <button type="button" onclick="fillPreset('duplicate')" class="px-2.5 py-1 bg-amber-50 text-amber-800 border border-amber-200 rounded hover:bg-amber-100">
+              Demo: Duplicate Outage
+            </button>
+            <button type="button" onclick="fillPreset('hindi')" class="px-2.5 py-1 bg-indigo-50 text-indigo-800 border border-indigo-200 rounded hover:bg-indigo-100">
+              Demo: Hindi Billing
+            </button>
+            <button type="button" onclick="fillPreset('security')" class="px-2.5 py-1 bg-rose-50 text-rose-800 border border-rose-200 rounded hover:bg-rose-100">
+              Demo: Security Alert
+            </button>
+          </div>
+        </div>
+
+        <form id="complaint-form" class="space-y-4">
+          <div>
+            <label class="block text-sm font-medium text-slate-700 mb-1">Subject / Title</label>
+            <input id="c-title" type="text" required minlength="4" placeholder="e.g., Payment gateway timeout on invoice checkout"
+              class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+
+          <div>
+            <label class="block text-sm font-medium text-slate-700 mb-1">Detailed Description (Any Language)</label>
+            <textarea id="c-desc" rows="5" required minlength="10" placeholder="Describe the issue in detail..."
+              class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
+          </div>
+
+          <div class="flex items-center gap-3">
+            <button type="submit" class="px-5 py-2.5 bg-indigo-600 text-white text-sm font-medium rounded-lg hover:bg-indigo-700">
+              Analyze & Submit Ticket
+            </button>
+            <button type="button" onclick="previewDuplicates()" class="px-4 py-2.5 bg-slate-100 text-slate-700 text-sm font-medium rounded-lg hover:bg-slate-200">
+              Check Similar Tickets First
+            </button>
+          </div>
+        </form>
+
+        <div id="duplicate-preview" class="hidden mt-5 p-4 rounded-lg bg-amber-50 border border-amber-200"></div>
+      </div>
+
+      <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
+        <h3 class="text-lg font-semibold mb-3">AI Triage Output</h3>
+        <div id="ai-result" class="text-sm text-slate-500">
+          Submit a complaint or load a demo preset to inspect language detection, classification, summary generation, routing, and TF-IDF similarity scores.
+        </div>
+      </div>
+    </section>
+
+    <section id="view-admin" class="hidden">
+      <div id="admin-login-box" class="max-w-md mx-auto bg-white p-6 rounded-xl shadow-sm border border-slate-200">
+        <h2 class="text-lg font-semibold mb-1">Admin Authentication</h2>
+        <p class="text-xs text-slate-500 mb-4">Sign in with JWT credentials to unlock the triage dashboard.</p>
+        <form id="login-form" class="space-y-4">
+          <div>
+            <label class="block text-sm font-medium text-slate-700 mb-1">Username</label>
+            <input id="login-user" type="text" value="admin" required class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-slate-700 mb-1">Password</label>
+            <input id="login-pass" type="password" value="admin123" required class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+          </div>
+          <p id="login-error" class="text-xs text-rose-600 hidden"></p>
+          <button type="submit" class="w-full py-2.5 bg-slate-900 text-white text-sm font-medium rounded-lg hover:bg-slate-800">
+            Sign In & Get JWT
+          </button>
+        </form>
+      </div>
+
+      <div id="admin-dashboard-box" class="hidden space-y-6">
+        <div class="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h2 class="text-xl font-bold">Operations Triage Dashboard</h2>
+            <p class="text-xs text-slate-500">Authenticated via Bearer JWT (<span id="admin-name">admin</span>)</p>
+          </div>
+          <div class="flex gap-2">
+            <button onclick="loadAdminDashboard()" class="px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-sm hover:bg-slate-50">
+              Refresh
+            </button>
+            <button onclick="logoutAdmin()" class="px-3 py-1.5 bg-rose-600 text-white rounded-lg text-sm hover:bg-rose-700">
+              Logout
+            </button>
+          </div>
+        </div>
+
+        <div id="kpi-cards" class="grid grid-cols-2 md:grid-cols-4 gap-4"></div>
+
+        <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-x-auto">
+          <table class="w-full text-left border-collapse text-sm">
+            <thead>
+              <tr class="bg-slate-100 text-slate-700 border-b border-slate-200">
+                <th class="p-3">ID</th>
+                <th class="p-3">Complaint & AI Summary</th>
+                <th class="p-3">Lang / Category</th>
+                <th class="p-3">Routing & Priority</th>
+                <th class="p-3">TF-IDF Similar</th>
+                <th class="p-3">Status</th>
+              </tr>
+            </thead>
+            <tbody id="complaints-tbody" class="divide-y divide-slate-200"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const TOKEN_KEY = "complaint_ai_jwt";
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function switchTab(tab) {
+      const isSubmit = tab === "submit";
+      document.getElementById("view-submit").classList.toggle("hidden", !isSubmit);
+      document.getElementById("view-admin").classList.toggle("hidden", isSubmit);
+
+      document.getElementById("tab-submit").className = isSubmit
+        ? "px-4 py-2 rounded-lg text-sm font-medium bg-indigo-600 text-white"
+        : "px-4 py-2 rounded-lg text-sm font-medium bg-slate-800 text-slate-200 hover:bg-slate-700";
+
+      document.getElementById("tab-admin").className = !isSubmit
+        ? "px-4 py-2 rounded-lg text-sm font-medium bg-indigo-600 text-white"
+        : "px-4 py-2 rounded-lg text-sm font-medium bg-slate-800 text-slate-200 hover:bg-slate-700";
+
+      if (!isSubmit) {
+        const token = sessionStorage.getItem(TOKEN_KEY);
+        if (token) {
+          loadAdminDashboard();
+        } else {
+          document.getElementById("admin-login-box").classList.remove("hidden");
+          document.getElementById("admin-dashboard-box").classList.add("hidden");
+        }
+      }
+    }
+
+    function fillPreset(type) {
+      const titleEl = document.getElementById("c-title");
+      const descEl = document.getElementById("c-desc");
+      if (type === "duplicate") {
+        titleEl.value = "502 Bad Gateway error on analytics portal";
+        descEl.value = "Our operations team is getting a 502 server error when trying to open the analytics dashboard. Production work is completely blocked.";
+      } else if (type === "hindi") {
+        titleEl.value = "दो बार भुगतान कट गया है (Double billing issue)";
+        descEl.value = "मेरा मासिक बिल दो बार कट गया है और मुझे अभी तक रिफंड नहीं मिला है। कृपया तुरंत जांच करें।";
+      } else if (type === "security") {
+        titleEl.value = "Unauthorized login attempt and locked account";
+        descEl.value = "We noticed suspicious password reset emails and unauthorized access attempts from an unknown IP address. Urgent security help needed.";
+      }
+    }
+
+    async function previewDuplicates() {
+      const title = document.getElementById("c-title").value.trim();
+      const description = document.getElementById("c-desc").value.trim();
+      if (title.length < 4 || description.length < 10) {
+        alert("Enter a title (4+ chars) and description (10+ chars) first.");
+        return;
+      }
+      const res = await fetch("/api/complaints/check-duplicates", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title, description })
+      });
+      const data = await res.json();
+      const box = document.getElementById("duplicate-preview");
+      box.classList.remove("hidden");
+      if (!data.matches.length) {
+        box.innerHTML = `<p class="text-xs font-medium text-emerald-800">No similar existing complaints found above threshold.</p>`;
+        return;
+      }
+      box.innerHTML = `
+        <p class="text-xs font-semibold text-amber-900 mb-2">Similar Complaints Detected (TF-IDF Cosine Similarity):</p>
+        <ul class="space-y-1 text-xs text-amber-900">
+          ${data.matches.map(m => `<li>• <strong>#${m.id}</strong> (${m.similarity_percent}% — ${escapeHtml(m.match_type)}): ${escapeHtml(m.title)} [${escapeHtml(m.status)}]</li>`).join("")}
+        </ul>
+      `;
+    }
+
+    document.getElementById("complaint-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const title = document.getElementById("c-title").value.trim();
+      const description = document.getElementById("c-desc").value.trim();
+
+      const res = await fetch("/api/complaints", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title, description })
+      });
+      const item = await res.json();
+
+      const simHtml = item.similar_complaints.length
+        ? item.similar_complaints.map(s => `<div class="p-2 rounded bg-amber-50 border border-amber-200 text-xs mt-1"><strong>#${s.id}</strong> (${s.similarity_percent}% • ${escapeHtml(s.match_type)}): ${escapeHtml(s.title)}</div>`).join("")
+        : `<p class="text-xs text-slate-500 mt-1">None (Unique complaint)</p>`;
+
+      document.getElementById("ai-result").innerHTML = `
+        <div class="space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-700">Ticket #${item.id}</span>
+            <span class="text-xs font-medium px-2 py-0.5 rounded bg-indigo-50 text-indigo-700">${escapeHtml(item.ai_mode)}</span>
+          </div>
+          <div>
+            <p class="text-xs text-slate-400 uppercase">Detected Language</p>
+            <p class="font-medium text-slate-800">${escapeHtml(item.language)}</p>
+          </div>
+          <div>
+            <p class="text-xs text-slate-400 uppercase">Category & Priority</p>
+            <p class="font-medium text-slate-800">${escapeHtml(item.category)} • <span class="text-rose-600">${escapeHtml(item.priority)}</span></p>
+          </div>
+          <div>
+            <p class="text-xs text-slate-400 uppercase">Routed Department</p>
+            <p class="font-semibold text-indigo-700">${escapeHtml(item.department)}</p>
+          </div>
+          <div>
+            <p class="text-xs text-slate-400 uppercase">Generated Summary</p>
+            <p class="text-slate-700 bg-slate-50 p-2.5 rounded border border-slate-200 text-xs">${escapeHtml(item.summary)}</p>
+          </div>
+          <div>
+            <p class="text-xs text-slate-400 uppercase">Similar Complaints</p>
+            ${simHtml}
+          </div>
+        </div>
+      `;
+    });
+
+    document.getElementById("login-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const username = document.getElementById("login-user").value.trim();
+      const password = document.getElementById("login-pass").value;
+      const errEl = document.getElementById("login-error");
+      errEl.classList.add("hidden");
+
+      const res = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username, password })
+      });
+
+      if (!res.ok) {
+        errEl.textContent = "Invalid credentials. Check .env ADMIN_USERNAME / ADMIN_PASSWORD.";
+        errEl.classList.remove("hidden");
+        return;
+      }
+
+      const data = await res.json();
+      sessionStorage.setItem(TOKEN_KEY, data.access_token);
+      loadAdminDashboard();
+    });
+
+    function logoutAdmin() {
+      sessionStorage.removeItem(TOKEN_KEY);
+      document.getElementById("admin-login-box").classList.remove("hidden");
+      document.getElementById("admin-dashboard-box").classList.add("hidden");
+    }
+
+    async function loadAdminDashboard() {
+      const token = sessionStorage.getItem(TOKEN_KEY);
+      if (!token) return logoutAdmin();
+
+      const res = await fetch("/api/admin/complaints", {
+        headers: { "Authorization": `Bearer ${token}` }
+      });
+
+      if (res.status === 401 || res.status === 403) {
+        return logoutAdmin();
+      }
+
+      const data = await res.json();
+      document.getElementById("admin-login-box").classList.add("hidden");
+      document.getElementById("admin-dashboard-box").classList.remove("hidden");
+      document.getElementById("admin-name").textContent = data.admin;
+
+      document.getElementById("kpi-cards").innerHTML = `
+        <div class="bg-white p-4 rounded-xl border border-slate-200"><p class="text-xs text-slate-500">Total Tickets</p><p class="text-2xl font-bold">${data.stats.total}</p></div>
+        <div class="bg-white p-4 rounded-xl border border-slate-200"><p class="text-xs text-slate-500">Open Tickets</p><p class="text-2xl font-bold text-indigo-600">${data.stats.open}</p></div>
+        <div class="bg-white p-4 rounded-xl border border-slate-200"><p class="text-xs text-slate-500">High Priority</p><p class="text-2xl font-bold text-rose-600">${data.stats.high_priority}</p></div>
+        <div class="bg-white p-4 rounded-xl border border-slate-200"><p class="text-xs text-slate-500">Potential Duplicates</p><p class="text-2xl font-bold text-amber-600">${data.stats.with_duplicates}</p></div>
+      `;
+
+      const tbody = document.getElementById("complaints-tbody");
+      tbody.innerHTML = data.complaints.map(c => {
+        const simBadge = c.similar_complaints.length
+          ? c.similar_complaints.map(s => `<span class="inline-block px-2 py-0.5 mb-1 rounded bg-amber-100 text-amber-900 text-xs">#${s.id} (${s.similarity_percent}%)</span>`).join("<br/>")
+          : `<span class="text-xs text-slate-400">Unique</span>`;
+
+        const prioColor = c.priority === "High" ? "text-rose-600 font-semibold" : (c.priority === "Medium" ? "text-amber-600 font-medium" : "text-slate-600");
+
+        return `
+          <tr class="hover:bg-slate-50 align-top">
+            <td class="p-3 font-mono text-xs text-slate-500">#${c.id}</td>
+            <td class="p-3 max-w-md">
+              <p class="font-semibold text-slate-900">${escapeHtml(c.title)}</p>
+              <p class="text-xs text-slate-600 mt-1"><strong>Summary:</strong> ${escapeHtml(c.summary)}</p>
+            </td>
+            <td class="p-3 text-xs">
+              <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700">${escapeHtml(c.language)}</span>
+              <p class="mt-1 font-medium text-slate-800">${escapeHtml(c.category)}</p>
+            </td>
+            <td class="p-3 text-xs">
+              <p class="font-semibold text-indigo-700">${escapeHtml(c.department)}</p>
+              <p class="mt-1 ${prioColor}">${escapeHtml(c.priority)} Priority</p>
+            </td>
+            <td class="p-3">${simBadge}</td>
+            <td class="p-3">
+              <select onchange="updateStatus(${c.id}, this.value)" class="rounded border border-slate-300 px-2 py-1 text-xs bg-white">
+                ${["Open", "In Progress", "Resolved", "Duplicate"].map(st => `<option value="${st}" ${c.status === st ? "selected" : ""}>${st}</option>`).join("")}
+              </select>
+            </td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    async function updateStatus(id, status) {
+      const token = sessionStorage.getItem(TOKEN_KEY);
+      await fetch(`/api/admin/complaints/${id}/status`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${token}`
+        },
+        body: JSON.stringify({ status })
+      });
+      loadAdminDashboard();
+    }
+  </script>
+</body>
+</html>
